@@ -1,10 +1,25 @@
-# FANLESS Photo Studio V2
+# FANLESS Photo Studio V3
 
 **用同一份 RAW 底稿，探索三种不同的摄影表达。**
 
 A Windows Codex skill for local Photoshop editing, Camera Raw development, optional Nik filters and visual proofing. Each version keeps its own layered PSD, review history and color-managed JPEG.
 
-[执行协议](.agents/skills/fanless-photo-studio-v2/references/workflow.md) · [风格与题材](.agents/skills/fanless-photo-studio-v2/references/vision.md) · [Nik 实测矩阵](.agents/skills/fanless-photo-studio-v2/references/nik.md) · [MIT](LICENSE)
+[执行协议](.agents/skills/fanless-photo-studio-v3/references/workflow.md) · [风格与题材](.agents/skills/fanless-photo-studio-v3/references/vision.md) · [Nik 实测矩阵](.agents/skills/fanless-photo-studio-v3/references/nik.md) · [MIT](LICENSE)
+
+## V3 新功能
+
+仓库沿用原地址。需要保留旧工作室时，将 V3 克隆到独立目录。[V2 源码快照](https://github.com/fanghmzekai-prog/FANLESS-Photo-Studio-V2/tree/032e9d6acde34b39df139d887e47d558f9673bfa) 可独立使用。
+
+| 功能 | 在照片上如何使用 |
+| --- | --- |
+| 人像精修 | 16 位高低频分离、保护五官的局部修匀、双曲线、头发色偏修正和需授权的采样修补 |
+| Nik 参数重调 | 从本机保存的 Nik 5 描述符调整 Viveza 单控制点或 Color Efex 古典柔焦，保留旧 PSD |
+| 场景分区 | 给定框、轮廓和采样点，生成可编辑的局部蒙版与检查图 |
+| 参考图库 | 按需导入五张公开样本或已授权照片，检索色彩分布与构图笔记 |
+| 独立评审 | 随机编号、三种尺寸、七项打分，提交时核对照片和版本 |
+| Windows 桌面端 | 拖入单张或多张照片，查看进度、并排比较、100% 平移、浏览参考图与管理个人偏好 |
+
+[操作与数据格式](.agents/skills/fanless-photo-studio-v3/references/v3.md) · [实测结果及限制](docs/verification.md)
 
 ## 从一张照片开始
 
@@ -26,8 +41,8 @@ Codex 根据预览做审美判断。命令行负责执行单个阶段并记录�
 在 PowerShell 里运行以下命令。
 
 ```powershell
-git clone https://github.com/fanghmzekai-prog/FANLESS-Photo-Studio-V2.git
-cd FANLESS-Photo-Studio-V2
+git clone https://github.com/fanghmzekai-prog/FANLESS-Photo-Studio-V2.git FANLESS-Photo-Studio-V3
+cd FANLESS-Photo-Studio-V3
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe tests\run.py
@@ -37,9 +52,9 @@ py -3.12 -m venv .venv
 
 `doctor` 会连接或启动 Photoshop。看到 Nik 项目显示 `MISSING` 时，先用原生工具。测试环境为 Photoshop 25.9.0、Camera Raw 17.1 和 Nik Collection 5.5.0。其他版本先检查插件事件与返回像素。新版窗口、输出锐化、高 ISO 降噪对比和多曝光 HDR 都需按实际环境验证。
 
-在 Codex 打开克隆的仓库，保留完整的 [Skill 目录结构](.agents/skills/fanless-photo-studio-v2/SKILL.md)。给出本地照片路径，例如：
+在 Codex 打开克隆的仓库，保留完整的 [Skill 目录结构](.agents/skills/fanless-photo-studio-v3/SKILL.md)。给出本地照片路径，例如下面这条指令。
 
-> $fanless-photo-studio-v2 用 STUDIO 修这张照片。让云隙成为第一眼落点，保留楼群暗部的层次。交三版、分层 PSD 和对比报告。
+> $fanless-photo-studio-v3 用 STUDIO 修这张照片。让云隙成为第一眼落点，保留楼群暗部的层次。交三版、分层 PSD 和对比报告。
 
 只试一次小样时，可用下面的命令生成第一阶段的显影与校样。将示例文件名替换为自己的路径。正式输出省略 `--max`。
 
@@ -47,7 +62,13 @@ py -3.12 -m venv .venv
 .\studio.cmd start ".\example.nef" --mode QUICK --max 1120
 ```
 
-命令会打印任务编号和校样路径。先检查真实预览，再按[执行协议](.agents/skills/fanless-photo-studio-v2/references/workflow.md)完成复核、底稿、分支和报告。插件弹窗处理期间不要重复提交命令，等待 Photoshop 返回。
+命令会打印任务编号和校样路径。先检查真实预览，再按[执行协议](.agents/skills/fanless-photo-studio-v3/references/workflow.md)完成复核、底稿、分支和报告。插件弹窗处理期间不要重复提交命令，等待 Photoshop 返回。
+
+## 桌面端
+
+安装依赖后双击 FANLESS-V3.cmd。拖入照片，选择模式，按「开始显影」。无 ICC 的输入只有在确定色彩解释时才勾选 sRGB。已有任务可直接拖入含 heads.json 的目录。通过「复制续修指令」在 Codex 会话中继续创作，工作台自动刷新各版预览。并排时左侧是对照，右侧是当前选择，按 100% 后可分别拖动。检查色彩和打印软打样请用 Photoshop。打开阶段 PSD 后另存副本再修改，避免破坏历史校验。
+
+本机桌面程序可独立进行显影、查看和偏好管理。后续视觉决策依赖能看图和操作工具的 Codex 会话。没有内置模型、自动提交会话或无人值守确认插件窗口的功能。多个版本或多个克隆不可同时控制同一 Photoshop。
 
 ## 六种工作模式
 

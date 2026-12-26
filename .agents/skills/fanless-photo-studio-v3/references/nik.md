@@ -2,6 +2,10 @@
 
 2026-12-26 在本机 Photoshop 2024 25.9.0、Camera Raw 17.1、Nik Collection 5.5.0 实测。安装登记及界面显示 5.5.0，部分组件文件资源显示 5.0.5 或 5,0,5,5，不能据此推断所有版本一致。插件注册目录在 Common Files\Adobe\Plug-Ins\CC\DxO。版本变动后先运行 doctor，不能硬套快捷键、菜单数字和坐标。
 
+### V3 新验证
+
+本机另测 Viveza 单控制点定位、Color Efex 古典柔焦强度、基于原输入的智能滤镜版本重建及等待状态。见 [V3 协议](v3.md)。下表是继承的 V2 记录。窗口观察器每帧只用一次，超过 45 秒、标题或窗口标识变化后重新观察。新增保护用模拟窗口测试，真实主机日志通过 Color Efex 重调验证。操作系统不提供兼容的截图接口时只监控主机日志，不能据此判断滑块状态。
+
 ### 证据口径
 
 以下记录来自开发环境的单张 NEF 工作副本。仓库不包含个人照片、原厂动作、插件参数或本机日志。校验图由 Photoshop 显影，16 位 Adobe RGB，缩至 1120×745。每个测试单独从 source.psd 开始。量化比较采用 sRGB JPEG 解码差，单位为 8 位通道值；比较方向见每项 reference。差异仅证明样本变化。主界面预览或智能滤镜条目本身不能证明有效。请在自己的照片副本上重新验证。测试运行可能更改 Nik 的最近使用参数和 Photoshop 最近文件，不动用户预设、安装版本和原图。
@@ -31,7 +35,7 @@
 ```
 
 - Color Efex 界面当时显示 55 个滤镜、39 个预设，看到古典柔焦、详细提取、交叉平衡等，滤镜行的加号及右侧控制点入口可见。未逐一测试所有滤镜。已从安装盘原有 Nik Collection 5 Meta Presets.atn 索引 16 套、32 个步骤，内部标识不一定是界面名。GlamourGlow、GraduatedFog、BrillianceWarmth_II、Pro_Contrast_option1 等以索引为准。先试单步，逐项查看贡献，局部化后再考虑下一项，避免一次套完整预设。
-- 示例中的 dusk-soft 是开发时实测交互返回的描述符。late-viveza、late-glow 分别取自 Late Afternoon 两步，vintage-analog 为 Vintage Gold 第二步，均通过独立样图测试，仅本机使用。运行 .venv\Scripts\python.exe .agents\skills\fanless-photo-studio-v2\scripts\nik_catalog.py 并传入 --atn "本地 ATN 文件路径" 列出原厂动作索引，追加 --select 序号 --name 唯一英文名提取某一步。仅解析已识别的本机格式，拒绝未知结构。
+- 示例中的 dusk-soft 是开发时实测交互返回的描述符。late-viveza、late-glow 分别取自 Late Afternoon 两步，vintage-analog 为 Vintage Gold 第二步，均通过独立样图测试，仅本机使用。运行 .venv\Scripts\python.exe .agents\skills\fanless-photo-studio-v3\scripts\nik_catalog.py 并传入 --atn "本地 ATN 文件路径" 列出原厂动作索引，追加 --select 序号 --name 唯一英文名提取某一步。仅解析已识别的本机格式，拒绝未知结构。
 - 成功并复审后执行 studio.cmd preset J K 唯一名称 保存可重放的 nik-0.bin，绑定 event 与 SHA-256，不另写 Nik 用户预设库。先在小样重放并比较。涉及 U Point 或噪声样本不得跨图照搬。窗口内“保存预设”可见，未测试写入。action_export.py Dusk19 dusk-soft 已导出 profiles/nik/Dusk19.atn，在临时动作组中载入并 doAction，回放后移除本次测试组，复核只剩原默认动作 12 项。不能重用已存在的输出名。AM 直接创建动作组报命令不可用，未实测面板手录。MCP 有 play_action，但本轮实跑为 doAction。手录需按 [Adobe 说明](https://helpx.adobe.com/ca/photoshop/desktop/automate-tasks/create-record-actions/record-an-action.html) 在新组录制一次滤镜、停止、另图回放并核对参数与像素。
 - UXP 只做过单项测试。通过 app.open 打开 psjs 即使报错也可能已异步执行，严禁因异常马上重复调用。
 
@@ -42,7 +46,7 @@
 ```js
 globalThis.apps=await sky.list_apps()
 const {pathToFileURL}=await import('node:url')
-const moduleURL=pathToFileURL('.agents/skills/fanless-photo-studio-v2/scripts/watch.mjs')
+const moduleURL=pathToFileURL('.agents/skills/fanless-photo-studio-v3/scripts/watch.mjs')
 globalThis.mon=(await import(moduleURL.href)).monitor(sky)
 nodeRepl.write(JSON.stringify(await mon.list()))
 ```

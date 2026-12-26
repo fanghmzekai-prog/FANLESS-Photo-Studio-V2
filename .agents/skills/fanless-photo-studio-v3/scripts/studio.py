@@ -1,4 +1,4 @@
-"""FANLESS Photo Studio V2. One Photoshop owner and immutable stage revisions."""
+"""FANLESS Photo Studio V3. One Photoshop owner and immutable stage revisions."""
 import argparse, json, hashlib, os, re, shutil, sys, time, uuid, stat, contextlib
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -82,7 +82,13 @@ def run_host(payload,folder):
 def render(j,key,ops,prev,params,points=None,tiff=False,plan=None):
     d=j/(key+'-'+stamp());d.mkdir()
     write(d/'request.json',dict(key=key,parent=prev.name if prev else None,operations=ops,plan=plan,points=points,tiff=tiff,source=params))
-    payload=dict(out=d.as_posix(),source=prev is None,ops=ops,tiff=tiff,**params)
+    actual=json.loads(dump(ops))
+    for i,op in enumerate(actual):
+        m=op.get('mask',{})
+        if 'zone' in m:
+            from regions import build
+            m['regionFile']=build(prev/'photo.jpg',m['zone'],d,i)
+    payload=dict(out=d.as_posix(),source=prev is None,ops=actual,tiff=tiff,**params)
     log(j,start=d.name);print(d,flush=True)
     try:
         run_host(payload,d)
@@ -95,7 +101,9 @@ def finish(j,d):
     check(re.fullmatch('source|base|[A-E]',key) and d.name.startswith(key+'-'),'未知阶段')
     check((d/'host.txt').read_text(encoding='utf-8-sig').endswith('DONE'),'主程序尚未成功返回')
     if prev:
-        check(prev.name in heads(j).values() and prev.resolve().parent==j,'上游已过期')
+        check(prev.resolve().parent==j and (prev.name in heads(j).values() or
+              ((q.get('plan') or {}).get('replaces')==heads(j).get(key) and key in heads(j)
+               and validate_files(head(j,key))['parent']==prev.name)),'上游已过期')
         approved(prev)
         check(Path(q['source']['file']).resolve()==(prev/'layers.psd').resolve(),'派生文件不一致')
     else:check(not heads(j),'已存在源')
@@ -107,7 +115,7 @@ def finish(j,d):
     write(d/'checks.json',warnings)
     for flag in warnings:print('复核',flag['observation'])
     names=['checks.json','photo.jpg','layers.psd','fit.jpg','thumb.jpg','detail.png','request.json','host.txt','technical.json']
-    names+=[p.name for p in d.glob('nik-*.bin')]
+    names+=[p.name for p in d.glob('nik-*.bin')]+[p.name for p in d.glob('mask-*')]
     if tiff:names.append('print.tif')
     if (d/'difference.png').exists():names.append('difference.png')
     rec=dict(key=key,parent=prev.name if prev else None,hashes={n:sha(d/n) for n in names})
@@ -152,7 +160,7 @@ def validate_ops(ops,mode,j):
         check('plugin' not in o or o.get('kind')=='nik','无关插件字段')
         filled(o,['name','kind'])
         k=o['kind']
-        check(k in ('curves','vibrance','hue','bw','nik','blur','usm','crop','rotate'),'操作未获支持')
+        check(k in ('curves','vibrance','hue','bw','nik','blur','usm','crop','rotate','frequency','spot'),'操作未获支持')
         check('\n' not in o['name'] and '\t' not in o['name'],'图层名含换行')
         if mode=='COMPETITION':
             check(k in ('curves','vibrance','hue','bw','usm','crop','rotate'),'保守参赛限制')
@@ -165,7 +173,17 @@ def validate_ops(ops,mode,j):
         if k=='crop':
             x,y,r,b=o['box'];check(0<=x<r<=1 and 0<=y<b<=1,'裁切范围')
         if 'mask' in o:
-            m=o['mask'];check(sum(t in m for t in ('luma','poly','ellipse'))==1 and 0<=m.get('feather',0)<=.5,'蒙版有误')
+            check(k not in ('crop','rotate','spot'),'操作不允许蒙版')
+            m=o['mask'];check(sum(t in m for t in ('luma','poly','ellipse','zone'))==1 and 0<=m.get('feather',0)<=.5,'蒙版有误')
+            check('regionFile' not in m,'禁止直接传入文件')
+            if 'zone' in m:
+                check(not any(x['kind'] in ('crop','rotate') for x in ops),'改变尺寸后先单独复核再分区')
+        if k=='frequency':
+            check(0.4<=o['radius']<=64 and 0<=o.get('smooth',0)<=65 and (not o.get('smooth') or o.get('mask')),'频率或局部平滑参数错误')
+            check('opacity' not in o and 'blend' not in o,'频率层使用内置混合')
+        if k=='spot':
+            filled(o,['authorization'])
+            check(1<=o['radius']<=48 and 'mask' not in o and all(len(o[key])==2 and all(0<=v<=1 for v in o[key]) for key in ['from','to']),'修补范围有误')
         if k=='nik':
             check(len(ops)==1,'每个 Nik 调用都要单独取样复核')
             plugin=o['plugin'];event=EVENTS[plugin]
@@ -229,12 +247,12 @@ def review(j,key,data):
     data.update(record=sha(p/'record.json'),time=stamp())
     if (p/'review.json').exists():write(p/('review-'+stamp()+'.json'),read(p/'review.json'))
     write(p/'review.json',data);log(j,review=p.name,observation=data)
-def batch(files,maxpx):
+def batch(files,maxpx,assume=False):
     check(len(files)>1,'需要整组照片')
     folder=ROOT/'series'/stamp();folder.mkdir(parents=True);print(folder,flush=True)
     members=[]
     for path in files:
-        j=start(path,mode='BATCH',maxpx=maxpx,series=folder.name)
+        j=start(path,mode='BATCH',maxpx=maxpx,series=folder.name,assume=assume)
         members.append(j.name)
         write(folder/'intake.json',members)
     sheet([(job(n).name.split('-20')[0],head(job(n),'source')/'fit.jpg') for n in members],folder/'contact.jpg')
@@ -255,24 +273,72 @@ def savepreset(j,key,name):
     b=PROFILES/'nik'/(name+'.bin');b.parent.mkdir(parents=True,exist_ok=True)
     with b.open('xb') as f:f.write((p/'nik-0.bin').read_bytes())
     write(b.with_suffix('.json'),dict(event=o['event'],sha256=sha(b),source=p.name,notes=approved(p)['decision']))
+def retune(j,key,change):
+    """Recreate the last Nik smart step from its own input, retaining the old PSD."""
+    from nik_tune import tune
+    info=read(j/'job.json')
+    check(info['mode']!='COMPETITION' and not info['reference'],'此任务禁止 Nik')
+    old=head(j,key)
+    rec=validate_files(old)
+    check(old.name==change['revision'] and rec['key']==key and 'nik-0.bin' in rec['hashes'],'版本不匹配或缺少参数')
+    last=read(old/'review.json')
+    check(last['record']==sha(old/'record.json') and last['status'] in ['pass','revise'],'请先查看原来的结果')
+    parent=j/rec['parent']
+    check(parent.resolve().parent==j and parent.name==parent.resolve().name,'无效来源')
+    approved(parent)
+    validate_files(parent)
+    plan=read(old/'request.json')['plan']
+    op,=plan['ops']
+    check(op['kind']=='nik' and not op.get('raster'),'只支持智能 Nik 末步')
+    filled(change,['intent'])
+    event=EVENTS[op['plugin']]
+    raw=tune((old/'nik-0.bin').read_bytes(),event,change['settings'])
+    name='retune-'+stamp()
+    dst=PROFILES/'nik'/(name+'.bin')
+    dst.parent.mkdir(parents=True,exist_ok=True)
+    with dst.open('xb') as f:f.write(raw)
+    write(dst.with_suffix('.json'),dict(event=event,sha256=sha(dst),change=change))
+    op.update(ui=False,descriptor=name)
+    plan.update(intent=change['intent'],replaces=old.name,settings=change['settings'])
+    ops=json.loads(dump(plan['ops']))
+    validate_ops(ops,info['mode'],j)
+    log(j,retune=old.name,settings=change['settings'])
+    render(j,key,ops,parent,dict(file=(parent/'layers.psd').as_posix()),plan.get('points'),plan.get('tiff',False),plan)
+
+def host_status():
+    marker=ROOT/'busy.json'
+    if not marker.is_file():return ''
+    try:
+        data=read(marker)
+        report=Path(data['folder'])/'host.txt'
+        rows=report.read_text(encoding='utf-8-sig').splitlines() if report.exists() else []
+        state='Photoshop 正在载入'
+        for row in rows:
+            fields=row.split('\t')
+            if fields[0]=='WAIT_NIK':state='等待 Nik 返回 · '+fields[1]
+            elif fields[0]=='RETURN_NIK':state='已返回 · '+fields[1]+' · 等待输出'
+            elif fields[0]=='EDIT':state='Photoshop · '+fields[1]
+            elif fields[0] in ('DOC','DONE'):state='正在保存与校验'
+            elif fields[0]=='FAILED':state='处理失败，请检查日志'
+        return state
+    except (ValueError,KeyError,IndexError,OSError):return '正在确认 Photoshop 状态'
+
 def status():
-    p=ROOT/'busy.json'
-    if p.exists():
-        v=read(p);print(v);h=Path(v['folder'])/'host.txt'
-        if h.is_file():print(h.read_text(encoding='utf-8-sig').splitlines()[-1])
-    else:print('无 V2 占用标记')
+    print(host_status() or '无 V3 占用标记')
+    if (ROOT/'busy.json').exists():print(read(ROOT/'busy.json'))
 def main():
     par=argparse.ArgumentParser(description=__doc__);sub=par.add_subparsers(dest='cmd',required=True)
     sub.add_parser('status');sub.add_parser('doctor');a=sub.add_parser('finish');a.add_argument('job');a.add_argument('folder')
     a=sub.add_parser('back');a.add_argument('job');a.add_argument('key',choices=list('ABCDE')+['base']);a.add_argument('revision')
     for name in ['start' ,'reference','batch']:
         a=sub.add_parser(name);a.add_argument('file',nargs='+' if name=='batch' else None);a.add_argument('--max',type=int,default=0)
-        if name!='batch':
+        if name=='batch':a.add_argument('--assume-srgb',action='store_true')
+        else:
             a.add_argument('--mode',default='STUDIO',choices=[x for x in MODES if x!='BATCH'])
             a.add_argument('--xmp',action='store_true');a.add_argument('--assume-srgb',action='store_true');a.add_argument('--acr');a.add_argument('--single',action='store_true')
-    for name in ['step','review','report','learn','preset','show']:
+    for name in ['step','review','report','learn','preset','show','retune']:
         a=sub.add_parser(name);a.add_argument('job')
-        if name in ['step','review','preset']:a.add_argument('key',choices=['base','source',*'ABCDE'])
+        if name in ['step','review','preset','retune']:a.add_argument('key',choices=['base','source',*'ABCDE'])
         if name=='step':a.add_argument('--restart',action='store_true')
         if name!='show':a.add_argument('document')
     args=par.parse_args();cmd=args.cmd
@@ -288,7 +354,7 @@ def main():
             print(app.DoJavaScript('(app.systemInformation.match(/Camera Raw [0-9.]+/) || ["Camera Raw version not detected"])[0]'))
             return
         if cmd in ('start','reference'):return start(args.file,args.mode,args.max,args.xmp,args.assume_srgb,read(args.acr) if args.acr else None,reference=cmd=='reference',single=args.single)
-        if cmd=='batch':return batch(args.file,args.max)
+        if cmd=='batch':return batch(args.file,args.max,args.assume_srgb)
         j=job(args.job)
         if cmd=='back':
             h=heads(j);old=head(j,args.key);target=j/args.revision
@@ -301,6 +367,7 @@ def main():
         document=read(args.document) if args.document!='-' else json.load(sys.stdin)
         if cmd=='step':
             check(args.key!='source','不能覆盖源显影');step(j,args.key,document,args.restart)
+        if cmd=='retune':return retune(j,args.key,document)
         if cmd=='review':review(j,args.key,document)
         if cmd=='learn':profile_add(j,document)
         if cmd=='report':

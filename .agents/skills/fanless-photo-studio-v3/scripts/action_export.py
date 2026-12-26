@@ -8,7 +8,7 @@ def text(t):
     b=t.encode('ascii');return u(len(b))+b
 def package(name,recipes):
     check(re.fullmatch('[A-Za-z0-9_-]{1,40}',name) and recipes,'choose a short action identifier')
-    data=u(16)+wide('FANLESS V2 '+name)+b'\x00'+u(1)+bytes(6)+wide(name)+b'\x01'+u(len(recipes))
+    data=u(16)+wide('FANLESS V3 '+name)+b'\x00'+u(1)+bytes(6)+wide(name)+b'\x01'+u(len(recipes))
     for item in recipes:
         check(re.fullmatch('[A-Za-z0-9_-]+',item),'invalid preset')
         p=PROFILES/'nik'/(item+'.bin');meta=read(p.with_suffix('.json'));ev=meta['event']

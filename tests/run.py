@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / ".agents/skills/fanless-photo-studio-v2/scripts"))
+sys.path.insert(0, str(ROOT / ".agents/skills/fanless-photo-studio-v3/scripts"))
 import studio as st
 import gallery
 from quality import Image, SRGB
@@ -128,6 +128,80 @@ class StudioTests(unittest.TestCase):
                 if not path.startswith(('https://', '#')):
                     self.assertTrue((doc.parent / path).is_file(), path)
 
+
+
+    def test_blind_packet(self):
+        import jury
+        j=st.start(self.src)
+        self.approve(j,'source')
+        for key in ('base','A','B'):
+            st.step(j,key,dict(intent='test',title=key,ops=[dict(kind='vibrance',name='test',amount=1)]))
+            self.approve(j,key)
+        with patch.object(jury,'ROOT',self.tmp):
+            packet=jury.prepare(j)
+            self.assertEqual(len(list(packet.iterdir())),6)
+            for f in packet.iterdir():
+                self.assertRegex(f.name,r'^P0[12]-(view|detail|small)\.png$')
+                with Image.open(f) as im:self.assertFalse(im.getexif())
+            item=dict(scores=[1]*7,strength='read',risk='read',detail='read')
+            vote=dict(reviewer='test',reason='test',pick='P01',ratings={'P01':item,'P02':item})
+            test=next(packet.iterdir())
+            saved=test.read_bytes()
+            test.write_bytes(b'x')
+            with self.assertRaises(ValueError):jury.submit(packet,vote)
+            test.write_bytes(saved)
+            self.assertIn(jury.submit(packet,vote)['pick'],['A','B'])
+            with self.assertRaises(FileExistsError):jury.submit(packet,vote)
+
+    def test_mask_and_authentication(self):
+        import numpy as np
+        import regions
+        image=np.full((240,240,3),[180,100,80],dtype='uint8')
+        zone=dict(kind='skin',box=[.2,.2,.8,.8],protect=[[.5,.5,.11,.11]])
+        alpha=regions.draw_mask(image,zone)
+        self.assertTrue(alpha[120,120]==0 and alpha[80,80]>240 and alpha[5,5]==0)
+        patchop={'kind':'spot','name':'test','radius':4,'from':[.1,.2],'to':[.15,.2]}
+        with self.assertRaises(ValueError):st.validate_ops([patchop],'STUDIO',self.tmp)
+        patchop['authorization']='fixture'
+        st.validate_ops([patchop],'STUDIO',self.tmp)
+        with self.assertRaises(ValueError):st.validate_ops([patchop],'COMPETITION',self.tmp)
+        with self.assertRaises(ValueError):st.validate_ops([dict(kind='frequency',name='test',radius=4,smooth=45)],'STUDIO',self.tmp)
+        with self.assertRaises(ValueError):
+            st.validate_ops([dict(kind='hue',name='test',mask=dict(zone=zone,regionFile='bad'))],'STUDIO',self.tmp)
+
+    def test_reference_cards(self):
+        import library
+        with patch.object(library,'HOME',self.tmp/'library'):
+            notes=dict.fromkeys(['credit','reading','avoid','transfer','source'],'fixture')
+            library.add(self.src,dict(title='blue',**notes))
+            c,=library.cards()
+            self.assertEqual(library.match(c['stats'],'blue')[0]['distance'],0)
+            self.assertFalse(library.match(c['stats'],'yellow'))
+            self.assertEqual(c['sha256'],st.sha(self.src))
+
+    def test_host_state(self):
+        self.assertFalse(st.host_status())
+        st.write(self.tmp/'busy.json',dict(folder=str(self.tmp)))
+        p=self.tmp/'host.txt'
+        p.write_text('WAIT_NIK\tcolor\tfilter\n',encoding='utf8')
+        self.assertIn('color',st.host_status())
+        with self.assertRaises(ValueError):
+            with st.exclusive():self.fail()
+        p.write_text('RETURN_NIK\tColor Efex Pro 5\nNIK\tcolor\tsmart\n',encoding='utf8')
+        self.assertIn('Color Efex Pro 5',st.host_status())
+
+    def test_preset_integrity(self):
+        import nik_tune as nt
+        import base64,json
+        def blob(cfg):
+            buf=base64.b64encode(json.dumps(cfg).encode()+bytes([0])).decode()+chr(0)
+            body=len(buf).to_bytes(4,'big')+buf.encode('utf-16-be')
+            return bytes([0,0,0,16])+st.EVENTS['color'].encode()+b'confTEXT'+body+b'parsTEXT'+body
+        raw=blob(dict(ColorEfexActive=True,ColorEfexParams=[dict(ClassicalSoftFocus=dict(DisableFilter=False,strength=.45))]))
+        new=nt.tune(raw,st.EVENTS['color'],dict(strength=.2))
+        self.assertEqual(nt.unpack(new)[0]['ColorEfexParams'][0]['ClassicalSoftFocus']['strength'],.2)
+        with self.assertRaises(ValueError):nt.tune(raw,st.EVENTS['color'],dict(strength=2))
+        with self.assertRaises(ValueError):nt.unpack(raw[:-1])
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

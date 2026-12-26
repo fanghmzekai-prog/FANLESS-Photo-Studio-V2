@@ -164,7 +164,7 @@ def sheet(items,path):
         big=ImageFont.truetype(str(fonts/'arialbd.ttf'),22)
         font=ImageFont.truetype(str(fonts/'msyh.ttc'),18)
     except OSError: big=font=ImageFont.load_default(size=18)
-    draw.text((22,22),'FANLESS    /    PHOTO STUDIO     +     V2',font=big,fill='#e8e3db')
+    draw.text((22,22),'FANLESS    /    PHOTO STUDIO     +     V3',font=big,fill='#e8e3db')
     for i,(label,source) in enumerate(items):
         with Image.open(source) as im:
             pic=ImageOps.contain(im,(width-16,height),Image.Resampling.LANCZOS)

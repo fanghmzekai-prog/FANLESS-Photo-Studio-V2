@@ -46,3 +46,5 @@ busy.json
 *.icm
 .vscode/
 .idea/
+jury/
+review-desk/

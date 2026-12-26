@@ -19,7 +19,7 @@
 {"title":"版本题名","intent":"可验收的视觉目标","points":[[0.5,0.5],[0.8,0.15]],"ops":[{"kind":"curves","channels":{"rgb":[0,0,64,70,255,255]},"mask":{"ellipse":[0.5,0.45,0.3,0.2],"feather":0.1},"name":"窗边人物 · 受光面"}]}
 ```
 
-每项需 name、kind。可选 opacity 为百分数、blend 取 LUMINOSITY、COLOR、NORMAL、MULTIPLY、SCREEN、SOFTLIGHT、OVERLAY。蒙版三选一，ellipse 为中心及半径，poly 为按顺序排列的坐标对，luma 为 true 时载入亮度。feather 为短边比例，invert 可反选。以下只在匹配的操作中填写。
+每项需 name、kind。可选 opacity 为百分数、blend 取 LUMINOSITY、COLOR、NORMAL、MULTIPLY、SCREEN、SOFTLIGHT、OVERLAY。蒙版四选一，[zone 分区](v3.md) 支持局部保护，ellipse 为中心及半径，poly 为按顺序排列的坐标对，luma 为 true 时载入亮度。feather 为短边比例，invert 可反选。以下只在匹配的操作中填写。
 
 - curves 用 channels 的 rgb/r/g/b 各自按输入输出交替列点。hue 用 hue、saturation、lightness。vibrance 用 amount 和 saturation。bw 的 mix 依次为红黄绿青蓝洋红六色权重，单独调节灰阶，禁止仅做去饱和。
 - crop 的 box 为左上右下四项，0 到 1。rotate 的 degrees 仅 ±90 或 180。源层位于独立版本，裁切前的 PSD 始终保留。
@@ -37,6 +37,6 @@
 ## 复核和交付补充
 
 - COMPETITION 仍默认三条独立路径。具体赛事、用户要求或真实性限制只适合一版时，在 start 命令追加 --single，并在每份计划中增加 restriction 说明原因，保留 base 和 A。若本阶段应原样保留，比赛模式允许 ops 为空数组，不为拉开差异而破坏真实关系。指定赛事时以官网当前届次规则为准，任何用户指定要求都不得在报告中冒充已经核实的赛事条款。
-- 新阶段 checks.json 列出通道截断、明暗重心转移、纹理变化等复查线索。没有提示也需要逐图看。用 .venv\Scripts\python.exe .agents\skills\fanless-photo-studio-v2\scripts\inspect_stage.py J K 读校样和全分辨率变化范围。主机完成后才可核验。单独色道溢出不一定引起亮度溢出。
+- 新阶段 checks.json 列出通道截断、明暗重心转移、纹理变化等复查线索。没有提示也需要逐图看。用 .venv\Scripts\python.exe .agents\skills\fanless-photo-studio-v3\scripts\inspect_stage.py J K 读校样和全分辨率变化范围。主机完成后才可核验。单独色道溢出不一定引起亮度溢出。
 - 同一版额外提供 delivery 目录内的 A-sRGB.jpg 等分享副本。去掉 JPEG 的 EXIF、XMP、IPTC 等段，保留 ICC，比较逐行解码像素和色彩配置。完整 photo.jpg 可能保留相机与镜头序列号、时间、GPS 或编辑信息。保留整个工程供本地审查，交付时明确哪个文件适合分享。未经用户许可不上传任何版本。
 - 每个步骤的 request.json 记录计划、输入、事件与参数。导出的 Nik 配置只限当前本机，结构和内容必须与已核对过的插件版本匹配。显示颜色管理、文件印刷效果和比赛获奖概率不能靠程序分数推断。

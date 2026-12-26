@@ -60,10 +60,63 @@ function start(){
     if(q.max && Math.max(W(),H())>q.max)d.resizeImage(W()>=H()?px(q.max):undefined,H()>W()?px(q.max):undefined,undefined,ResampleMethod.BICUBIC);
     d.activeLayer=d.layers[0];
 }
+function selectRegion(path){
+    var doc=app.open(new File(path)), temp;
+    try{
+        if(doc.width.as("px")!=W()||doc.height.as("px")!=H())throw Error("mask dimensions");
+        doc.bitsPerChannel=BitsPerChannelType.SIXTEEN;
+        doc.channels[0].duplicate(d);
+        temp=d.channels[d.channels.length-1];
+    }finally{doc.close(SaveOptions.DONOTSAVECHANGES);app.activeDocument=d}
+    try{d.selection.load(temp,SelectionType.REPLACE)}finally{temp.remove();d.activeChannels=d.componentChannels}
+}
+function mergedLayer(){
+    if(d.layers.length==1)d.activeLayer=d.activeLayer.duplicate();
+    else{var st=new AD();st.putBoolean(c("Dplc"),true);executeAction(c("MrgV"),st,N)}
+    return d.activeLayer
+}
+function frequency(o){
+    var low=mergedLayer(),hi=low.duplicate();
+    low.name=o.name+" · 低频色调";hi.name=o.name+" · 高频细节";
+    d.activeLayer=low;low.applyGaussianBlur(o.radius);
+    d.activeLayer=hi;
+    // 16-bit High = (Original + inverted Low) / 2, composited in Linear Light.
+    var a=new AD(),cal=new AD(),ref=new AR();
+    ref.putEnumerated(c("Chnl"),c("Chnl"),c("RGB "));
+    ref.putIdentifier(c("Lyr "),low.id);
+    cal.putReference(c("T   "),ref);
+    cal.putBoolean(c("Invr"),true);
+    cal.putEnumerated(c("Clcl"),c("Clcn"),c("Add "));
+    cal.putDouble(c("Scl "),2);cal.putInteger(c("Ofst"),0);
+    a.putObject(c("With"),c("Clcl"),cal);
+    executeAction(c("AppI"),a,N);
+    hi.blendMode=BlendMode.LINEARLIGHT;
+    if(o.smooth){
+        d.activeLayer=low;
+        var tone=low.duplicate();d.activeLayer=tone;tone.name=o.name+" · 过渡修匀";
+        tone.applyGaussianBlur(o.radius*1.8);
+        pick(o.mask);
+        var r=new AR(),mk=new AD();mk.putClass(c('Nw  '),c('Chnl'));r.putEnumerated(c('Chnl'),c('Chnl'),c('Msk '));
+        mk.putReference(c("At  "),r);mk.putEnumerated(c("Usng"),c("UsrM"),c("RvlS"));executeAction(c("Mk  "),mk,N);
+        if(!inspectLayer().getBoolean(s("hasUserMask")))throw Error("missing tone mask");
+        tone.opacity=o.smooth;
+    }
+    d.activeLayer=hi;
+    d.selection.deselect();d.activeChannels=d.componentChannels;
+}
+function patchSpot(o){
+    var work=mergedLayer();
+    pick({ellipse:[o.from[0],o.from[1],o.radius/W(),o.radius/H()],feather:o.radius*.35/Math.min(W(),H())});
+    executeAction(c("CpTL"),undefined,N);
+    var piece=d.activeLayer;
+    piece.translate(px((o.to[0]-o.from[0])*W()),px((o.to[1]-o.from[1])*H()));
+    work.remove();d.activeLayer=piece
+}
 function pick(m){
     d.selection.deselect();
     if(!m)return;
-    if(m.luma){
+    if(m.regionFile)selectRegion(m.regionFile);
+    else if(m.luma){
         var r=new AR(),a=new AD(),t=new AR();
         r.putProperty(c("Chnl"),c("fsel"));a.putReference(c("null"),r);
         t.putEnumerated(c("Chnl"),c("Chnl"),c("RGB "));a.putReference(c("T   "),t);executeAction(c("setd"),a,N);
@@ -135,9 +188,11 @@ function filter(o,i){
 function act(o,i){
     d.selection.deselect();d.activeChannels=d.componentChannels;
     var a=new AD(),v=new AD(),ls=new AL(),k=o.kind;
+    if(k=="frequency"){frequency(o);return}
     if(k=="crop"){var p=o.box;d.crop([px(p[0]*W()),px(p[1]*H()),px(p[2]*W()),px(p[3]*H())]);return}
     if(k=="rotate"){d.rotateCanvas(o.degrees);return}
-    if(k=="nik"||k=="blur"||k=="usm")filter(o,i);
+    if(k=="spot")patchSpot(o);
+    else if(k=="nik"||k=="blur"||k=="usm")filter(o,i);
     else{
         pick(o.mask);
         if(k=="curves")curves(o.channels);

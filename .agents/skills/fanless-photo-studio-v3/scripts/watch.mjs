@@ -18,7 +18,7 @@ export function monitor(sky) {
     if(activate)await sky.activate_window({window})
     const v=await sky.get_window_state({window,include_text:true,include_screenshot:true})
     evidence=v
-    report={state:'inspect',plugin,host:host[0].title,title:v.window.title,documentHint,
+    report={state:'inspect',at:Date.now(),id:target.id,plugin,host:host[0].title,title:v.window.title,documentHint,
       surface:owned.length?'plugin':'photoshop-owned-or-waiting',focus:v.accessibility?.focused_element??null,
       screens:v.screenshots.map((x,i)=>({i,id:x.id,w:x.width,h:x.height})),
       tree:String(v.accessibility?.tree||'').slice(0,1200)}
@@ -32,6 +32,11 @@ export function monitor(sky) {
         ||(modal!==(button==='notice'))|| (button==='apply'&&['before','notice'].includes(preview))) throw Error('observe current plugin, focus, preview and modal first')
     const screen=v.screenshots[index]
     if(!screen||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=screen.width||y>=screen.height)throw Error('invalid frame')
+    const now=await list()
+    const host=now.filter(w=>/photoshop\.exe/i.test(w.app)&&w.title===r.host)
+    const targets=now.filter(w=>w.id===r.id&&w.title===r.title)
+    if(Date.now()-r.at>45000 || host.length!==1 || targets.length!==1)
+      throw Error('window changed or frame expired, observe again')
     await sky.click({window:v.window,screenshotId:screen.id,x,y})
     if (['apply','cancel'].includes(button)) return {state:'wait-for-host-log',windows:await list()}
     return observe(plugin,r.documentHint)
