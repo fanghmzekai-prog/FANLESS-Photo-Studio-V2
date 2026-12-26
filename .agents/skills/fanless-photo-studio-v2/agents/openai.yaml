@@ -1,0 +1,4 @@
+interface:
+  display_name: "FANLESS Photo Studio V2"
+  short_description: "在本机用 Photoshop、Camera Raw 与 Nik 创作并复审多版摄影作品"
+  default_prompt: "请用 $fanless-photo-studio-v2 处理这张照片，比较三版实拍细节并交付可编辑分层文件。"
